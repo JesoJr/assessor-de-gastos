@@ -18,6 +18,8 @@
 :root{color-scheme:light dark;--bg:light-dark(#fff,#0e0e0e);--ink:light-dark(#111,#f2f2f2);--grey:light-dark(#6b6b6b,#9a9a9a);--line:light-dark(#e2e2e2,#2a2a2a);--soft:light-dark(#f4f4f4,#1a1a1a);--red:#e4002b;--pos:light-dark(#0b7a3b,#3ccf7a)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+#status{font-size:13px;color:var(--grey);margin-top:6px}#status.neg{color:var(--red)}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;overflow-x:clip}
 .wrap{max-width:760px;margin:0 auto;padding:env(safe-area-inset-top) max(16px,env(safe-area-inset-right)) calc(40px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
 .tela{position:fixed;inset:0;z-index:10;background:var(--ink);color:var(--bg);display:flex;flex-direction:column;justify-content:center;gap:14px;padding:calc(24px + env(safe-area-inset-top)) 24px calc(24px + env(safe-area-inset-bottom));overflow:auto}
@@ -120,6 +122,7 @@ ul.lista .v{font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap
 <div class="saldo">
   <small>Saldo do mês (entrou − gastou − investiu)</small>
   <div class="big" id="saldo">R$ —</div>
+  <div id="status" role="status"></div>
 </div>
 
 <div class="voz">
@@ -211,6 +214,7 @@ function data(v){
   const s=String(v??'').trim();
   let m=s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);if(m)return `${m[1]}-${m[2].padStart(2,'0')}-${m[3].padStart(2,'0')}`;
   m=s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);if(m)return `${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`;
+  const d=new Date(s);if(s&&!isNaN(d))return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
   return '';
 }
 function payloadValues(res){
@@ -274,7 +278,9 @@ const CFG_KEY='assessor-cfg';
 let cfg=null;try{cfg=JSON.parse(localStorage.getItem(CFG_KEY)||'null')}catch{}
 async function api(acao,extra){
   if(!cfg?.url)throw new Error('app sem configuração');
-  const r=await fetch(cfg.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({token:cfg.key,acao,...extra})});
+  const ac=new AbortController();const to=setTimeout(()=>ac.abort(),30000);
+  const r=await fetch(cfg.url,{signal:ac.signal,method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({token:cfg.key,acao,...extra})});
+  clearTimeout(to);
   let j;try{j=await r.json()}catch{throw new Error('a ponte não respondeu como esperado (confira se está implantada para "Qualquer pessoa")')}
   if(!j.ok)throw new Error(j.erro||'erro na ponte');
   return j;
@@ -287,11 +293,14 @@ function aplica(j){
 }
 async function carregar(){
   if(!cfg)return;
-  $('sync').disabled=true;
+  $('sync').disabled=true;st('Lendo a planilha…');
   try{
-    aplica(await api('ler'));
+    const j=await api('ler');
+    aplica(j);
     try{localStorage.setItem('assessor-cache',JSON.stringify({rows,cats}))}catch{}
-  }catch(e){msg('Não consegui ler a planilha: '+(e?.message||'erro')+(navigator.onLine?'':' (sem internet)'),true)}
+    const n=(j.lancamentos||[]).length,h=new Date();
+    st(`${rows.length} lançamento${rows.length===1?'':'s'} na planilha · atualizado às ${String(h.getHours()).padStart(2,'0')}:${String(h.getMinutes()).padStart(2,'0')}`+(n!==rows.length?` · ${n-rows.length} sem data reconhecida (ex.: ${String((j.lancamentos.find(r=>!data(r[0]))||[''])[0]).slice(0,40)})`:''));
+  }catch(e){st('Não consegui ler a planilha: '+(e?.message||'erro')+(navigator.onLine?'':' (sem internet)'),true)}
   $('sync').disabled=false;
 }
 
@@ -363,6 +372,7 @@ async function gravar(){
   }catch(e){msg('Não gravou: '+(e?.message||'erro')+(navigator.onLine?'':' (sem internet)')+'. Confira a planilha antes de tentar de novo.',true)}
   $('gravar').disabled=false;
 }
+function st(t,erro){$('status').textContent=t;$('status').classList.toggle('neg',!!erro)}
 function msg(t,erro){$('msg').textContent=t;$('msg').style.color=erro?'#ff8a9b':''}
 
 /* ---------- eventos ---------- */
