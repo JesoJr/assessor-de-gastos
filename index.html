@@ -105,10 +105,15 @@ h2{font-size:20px;font-stretch:112%;font-weight:800;margin:26px 0 8px}
 .leg2{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--grey);margin:0 0 6px;flex-wrap:wrap}
 .leg2 i{width:12px;height:12px;display:inline-block;background:var(--ink);margin-left:8px}.leg2 i:first-child{margin-left:0}.leg2 i.b{background:var(--grey);opacity:.6}.leg2 i.r{background:var(--red)}
 ul.lista{list-style:none;margin:0;padding:0}
-ul.lista li{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:12px;padding:12px 0;border-bottom:1px solid var(--line);align-items:baseline}
+ul.lista li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;padding:12px 0;border-bottom:1px solid var(--line);align-items:baseline}
 ul.lista .d{color:var(--grey);font-size:14px;font-variant-numeric:tabular-nums}
-ul.lista .t{overflow-wrap:anywhere}
+ul.lista .t{overflow-wrap:break-word}
 ul.lista .t small{display:block;color:var(--grey);font-size:13px}
+ul.lista .bts{display:flex;gap:4px;grid-column:2/-1;justify-self:end;margin-top:-6px}ul.lista .ed{color:var(--ink);font-size:14px;padding:0 6px;min-height:36px;font-weight:600}
+.edf{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;background:var(--soft);border-radius:12px;padding:12px;margin-top:6px}
+.edf label{font-size:12px;font-weight:600;color:var(--grey);display:grid;gap:2px}.edf .full{grid-column:1/-1}
+.edf input,.edf select{font:inherit;font-size:16px;border:1px solid var(--line);border-radius:8px;padding:8px;background:var(--bg);color:var(--ink);width:100%;min-height:44px}
+.edf .acoes{grid-column:1/-1;margin:0}.edf .em{grid-column:1/-1;font-size:14px;color:var(--red);min-height:1em}
 ul.lista .del{color:var(--grey);font-size:14px;padding:0 6px;min-height:36px}ul.lista .del.ok{background:var(--red);color:#fff;font-weight:700}ul.lista .del:disabled{opacity:.5}
 ul.lista .v{font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
 .vazio{color:var(--grey);padding:16px 0}
@@ -292,7 +297,7 @@ function render(){
   $('cats').innerHTML=ent.length?ent.map(([k,v])=>{
     const itens=desp.filter(r=>r.cat===k).sort((a,b)=>b.data.localeCompare(a.data));
     return `<details class="catd" data-cat="${esc(k)}"${abertas.has(k)?' open':''}><summary class="bar"><span>${esc(k)} <small>(${itens.length})</small></span><i class="${catInfo(k)?.grupo==='Fixa'?'':'r'}" style="width:${mxc?Math.max(1,v/mxc*100):0}%"></i><span>${brl(v)}</span></summary>
-      <ul class="lista">${itens.map(r=>`<li><span class="d">${r.data.slice(8,10)}/${r.data.slice(5,7)}</span><span class="t">${esc(r.desc)}</span><span class="v">${brl(r.valor)}</span></li>`).join('')}</ul></details>`}).join(''):'<p class="vazio">Nada neste período.</p>';
+      <ul class="lista">${itens.map(r=>`<li><span class="d">${r.data.slice(8,10)}/${r.data.slice(5,7)}</span><span class="t">${esc(r.desc)}</span><span class="v">${brl(r.valor)}</span><span class="bts"><button class="ed" data-i="${rows.indexOf(r)}">Editar</button></span></li>`).join('')}</ul></details>`}).join(''):'<p class="vazio">Nada neste período.</p>';
 
   const hist=[];
   for(let i=5;i>=0;i--){const d=new Date(ano,mes-i,1);const l=doMes(d.getFullYear(),d.getMonth());hist.push({k:`${MESES[d.getMonth()]} entrou`,v:soma(l,'Receita'),c:'g'},{k:`${MESES[d.getMonth()]} gastou`,v:soma(l,'Despesa'),c:'r'})}
@@ -302,7 +307,7 @@ function render(){
   $('lista').innerHTML=ord.length?ord.map(r=>{
     const sinal=r.tipo==='Despesa'?'−':r.tipo==='Investimento'?'→':'+';
     const cor=r.tipo==='Despesa'?'class="v neg"':'class="v"';
-    return `<li><span class="d">${r.data.slice(8,10)}/${r.data.slice(5,7)}</span><span class="t">${esc(r.desc)}<small>${esc(r.cat)} · ${esc(r.tipo)}${r.tipo==='Despesa'?' '+esc(grupoDe(r).toLowerCase()):''}</small></span><span ${cor}>${sinal} ${brl(r.valor)}</span><button class="del" data-i="${rows.indexOf(r)}" aria-label="Apagar lançamento">Apagar</button></li>`}).join(''):'<li class="vazio">Nenhum lançamento neste mês.</li>';
+    return `<li><span class="d">${r.data.slice(8,10)}/${r.data.slice(5,7)}</span><span class="t">${esc(r.desc)}<small>${esc(r.cat)} · ${esc(r.tipo)}${r.tipo==='Despesa'?' '+esc(grupoDe(r).toLowerCase()):''}</small></span><span ${cor}>${sinal} ${brl(r.valor)}</span><span class="bts"><button class="ed" data-i="${rows.indexOf(r)}">Editar</button><button class="del" data-i="${rows.indexOf(r)}" aria-label="Apagar lançamento">Apagar</button></span></li>`}).join(''):'<li class="vazio">Nenhum lançamento neste mês.</li>';
 
   // investimentos (acumulado até o fim do mês escolhido)
   const fim=`${ano}-${String(mes+1).padStart(2,'0')}-31`;
@@ -421,10 +426,7 @@ function entender(){
   msg(pend.some(i=>!i.valor)?'Confira o valor antes de lançar.':'Confira e toque em "Lançar na planilha".');
 }
 function mostraPend(){
-  const opts=sel=>{
-    const grupos=[...new Set(cats.map(c=>c.tipo))];
-    return grupos.map(t=>`<optgroup label="${esc(t)}">${cats.filter(c=>c.tipo===t).map(c=>`<option${c.nome===sel?' selected':''}>${esc(c.nome)}</option>`).join('')}</optgroup>`).join('');
-  };
+  const opts=opcoesCat;
   $('prev').innerHTML=pend.map((i,n)=>`<div class="item" data-n="${n}">
     <label class="full">Descrição<input id="p${n}d" data-f="desc" value="${esc(i.desc)}"></label>
     <label>Valor (R$)<input id="p${n}v" data-f="valor" inputmode="decimal" value="${i.valor?String(i.valor).replace('.',','):''}"></label>
@@ -500,6 +502,43 @@ function renderComp(){
 }
 $('cmpA').addEventListener('change',e=>{cmpA=e.target.value;renderComp()});
 $('cmpB').addEventListener('change',e=>{cmpB=e.target.value;renderComp()});
+
+/* ---------- editar ---------- */
+function opcoesCat(sel){
+  const tipos=[...new Set(cats.map(c=>c.tipo))];
+  return tipos.map(t=>`<optgroup label="${esc(t)}">${cats.filter(c=>c.tipo===t).map(c=>`<option${c.nome===sel?' selected':''}>${esc(c.nome)}</option>`).join('')}</optgroup>`).join('')+(catInfo(sel)?'':`<option selected>${esc(sel)}</option>`);
+}
+function abrirEdicao(li,r){
+  document.querySelectorAll('.edf').forEach(f=>f.remove());
+  const f=document.createElement('div');f.className='edf';
+  f.innerHTML=`<label class="full">Categoria<select data-f="cat">${opcoesCat(r.cat)}</select></label>
+    <label class="full">Descrição<input data-f="desc" value="${esc(r.desc)}"></label>
+    <label>Valor (R$)<input data-f="valor" inputmode="decimal" value="${String(r.valor).replace('.',',')}"></label>
+    <label>Data<input data-f="data" type="date" value="${esc(r.data)}"></label>
+    <div class="acoes"><button class="btn sv">Salvar</button><button class="btn alt cc">Cancelar</button></div><div class="em" role="status"></div>`;
+  li.appendChild(f);f.querySelector('select').focus();
+  f.querySelector('.cc').addEventListener('click',()=>f.remove());
+  f.querySelector('.sv').addEventListener('click',async()=>{
+    const g=k=>f.querySelector(`[data-f="${k}"]`).value;
+    const novo={cat:g('cat'),desc:g('desc').trim()||g('cat'),valor:Math.abs(num(g('valor'))),data:g('data')};
+    novo.tipo=catInfo(novo.cat)?.tipo||r.tipo;
+    if(!novo.valor||!data(novo.data)){f.querySelector('.em').textContent='Confira o valor e a data.';return}
+    const b=f.querySelector('.sv');b.disabled=true;b.textContent='Salvando…';
+    try{
+      const j=await api('editar',{item:{data:r.data,desc:r.desc,cat:r.cat,tipo:r.tipo,valor:r.valor,linha:r.linha||0},novo});
+      if(!j.editados)throw new Error('não achei esse lançamento na planilha'+(j.detalhe?' ('+j.detalhe+')':''));
+      Object.assign(r,novo);render();st(`Alterado: ${novo.desc} → ${novo.cat}.`);carregar();
+    }catch(err){
+      const m=String(err?.message||err);
+      f.querySelector('.em').textContent=m.includes('ação desconhecida')?'Para editar, atualize a ponte na planilha (nova versão do Code.gs).':'Não salvou: '+m;
+      b.disabled=false;b.textContent='Salvar';
+    }
+  });
+}
+document.addEventListener('click',e=>{
+  const b=e.target.closest('ul.lista .ed');if(!b)return;
+  e.preventDefault();const r=rows[+b.dataset.i];if(r)abrirEdicao(b.closest('li'),r);
+});
 
 /* ---------- apagar ---------- */
 $('lista').addEventListener('click',async e=>{

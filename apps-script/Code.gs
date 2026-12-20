@@ -24,6 +24,7 @@ function doPost(e) {
     if (req.acao === 'ler') return json_({ ok: true, ...ler_() });
     if (req.acao === 'lancar') return json_({ ok: true, gravados: lancar_(req.itens || []) });
     if (req.acao === 'apagar') return json_({ ok: true, ...apagar_(req.item || {}) });
+    if (req.acao === 'editar') return json_({ ok: true, ...editar_(req.item || {}, req.novo || {}) });
     return json_({ ok: false, erro: 'ação desconhecida' });
   } catch (err) {
     return json_({ ok: false, erro: String(err && err.message || err) });
@@ -66,25 +67,50 @@ function lancar_(itens) {
   }
 }
 
+// Acha a linha do lançamento na planilha (pelo número da linha ou pelo conteúdo).
+function acha_(vals, item, tz) {
+  const norm = x => String(x == null ? '' : x).normalize('NFC').replace(/\s+/g, ' ').trim().toLowerCase();
+  const dia = v => v instanceof Date ? Utilities.formatDate(v, tz, 'yyyy-MM-dd') : String(v).slice(0, 10);
+  const mesmoValor = r => Math.abs((Number(r[4]) || 0) - Number(item.valor)) < 0.005;
+  const l = Number(item.linha);
+  if (l >= 2 && l <= vals.length && mesmoValor(vals[l - 1]) && norm(vals[l - 1][1]) === norm(item.desc)) return l;
+  for (let i = vals.length - 1; i >= 1; i--) {
+    const r = vals[i];
+    if (mesmoValor(r) && dia(r[0]) === String(item.data) && norm(r[1]) === norm(item.desc)) return i + 1;
+  }
+  return 0;
+}
+
 function apagar_(item) {
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
     const ss = SpreadsheetApp.openById(PLANILHA);
-    const tz = ss.getSpreadsheetTimeZone();
     const sh = ss.getSheetByName('Lançamentos');
-    const vals = sh.getDataRange().getValues();
-    const norm = x => String(x == null ? '' : x).normalize('NFC').replace(/\s+/g, ' ').trim().toLowerCase();
-    const dia = v => v instanceof Date ? Utilities.formatDate(v, tz, 'yyyy-MM-dd') : String(v).slice(0, 10);
-    const mesmoValor = r => Math.abs((Number(r[4]) || 0) - Number(item.valor)) < 0.005;
-    const igual = r => mesmoValor(r) && dia(r[0]) === String(item.data) && norm(r[1]) === norm(item.desc);
-    const l = Number(item.linha);
-    if (l >= 2 && l <= vals.length && mesmoValor(vals[l - 1]) && norm(vals[l - 1][1]) === norm(item.desc)) { sh.deleteRow(l); return { apagados: 1 }; }
-    for (let i = vals.length - 1; i >= 1; i--) {
-      if (igual(vals[i])) { sh.deleteRow(i + 1); return { apagados: 1 }; }
-    }
-    const parecidos = vals.slice(1).filter(mesmoValor).map(r => dia(r[0]) + ' | ' + r[1]).slice(0, 3);
-    return { apagados: 0, detalhe: 'procurei ' + item.data + ' | ' + item.desc + ' | ' + item.valor + '; com esse valor achei: ' + (parecidos.join(' ; ') || 'nada') };
+    const linha = acha_(sh.getDataRange().getValues(), item, ss.getSpreadsheetTimeZone());
+    if (!linha) return { apagados: 0, detalhe: 'procurei ' + item.data + ' | ' + item.desc + ' | ' + item.valor };
+    sh.deleteRow(linha);
+    return { apagados: 1 };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function editar_(item, novo) {
+  const m = String(novo.data || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  const valor = Math.round(Math.abs(Number(novo.valor) || 0) * 100) / 100;
+  if (!m || !valor) return { editados: 0, detalhe: 'data ou valor inválido' };
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const ss = SpreadsheetApp.openById(PLANILHA);
+    const sh = ss.getSheetByName('Lançamentos');
+    const linha = acha_(sh.getDataRange().getValues(), item, ss.getSpreadsheetTimeZone());
+    if (!linha) return { editados: 0, detalhe: 'procurei ' + item.data + ' | ' + item.desc + ' | ' + item.valor };
+    sh.getRange(linha, 1, 1, 5).setValues([[new Date(+m[1], +m[2] - 1, +m[3]), String(novo.desc || '').slice(0, 200),
+      String(novo.cat || 'Outros'), String(novo.tipo || 'Despesa'), valor]]);
+    sh.getRange(linha, 1).setNumberFormat('yyyy-mm-dd');
+    return { editados: 1 };
   } finally {
     lock.releaseLock();
   }
