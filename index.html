@@ -63,8 +63,9 @@ textarea{flex:1;font:inherit;font-size:17px;border-radius:12px;border:0;padding:
 .item input,.item select{font:inherit;font-size:16px;border:1px solid var(--line);border-radius:8px;padding:8px;background:var(--bg);color:var(--ink);width:100%;min-height:44px}
 .item .x{justify-self:end;color:var(--red);font-size:14px;grid-column:1/-1}
 /* tabs */
-nav{display:flex;gap:4px;margin:22px 0 4px;border-bottom:2px solid var(--ink);overflow-x:auto}
-nav button{font-weight:700;padding:0 14px;border-radius:0;flex:none}
+nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px;margin:22px 0 4px;border-bottom:2px solid var(--ink)}
+@media(max-width:520px){nav{grid-template-columns:repeat(2,minmax(0,1fr))}}
+nav button{font-weight:700;font-size:15px;padding:0 10px;border-radius:0;flex:none}
 nav button[aria-selected=true]{background:var(--ink);color:var(--bg)}
 section[hidden]{display:none}
 .kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border-bottom:1px solid var(--line)}
@@ -81,6 +82,20 @@ h2{font-size:20px;font-stretch:112%;font-weight:800;margin:26px 0 8px}
 .split{display:flex;height:28px;margin:6px 0}
 .split div{background:var(--ink)}.split div+div{background:var(--red)}
 .leg{display:flex;justify-content:space-between;font-size:14px;color:var(--grey);flex-wrap:wrap;gap:8px}
+.sel2{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:10px;align-items:end;margin:16px 0 6px}
+.sel2 label{display:grid;gap:4px;font-size:13px;color:var(--grey);font-weight:600}
+.sel2 span{padding-bottom:12px;font-weight:800}
+.sel2 select{font:inherit;font-size:16px;font-weight:700;color:var(--ink);background:var(--bg);border:2px solid var(--ink);border-radius:10px;padding:8px;min-height:44px}
+.cmp{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.cmp b{font-size:15px}.cmp .vals{grid-column:1/-1;display:flex;gap:6px 16px;flex-wrap:wrap;font-variant-numeric:tabular-nums;font-size:15px}
+.cmp .vals small{color:var(--grey)}
+.cmp .dif{font-weight:800;font-variant-numeric:tabular-nums;text-align:end}
+.up-bad,.down-bad{color:var(--red)}.up-good,.down-good{color:var(--pos)}
+.pair{padding:6px 0}.pair>span{font-size:15px;display:flex;justify-content:space-between;gap:8px}
+.pair .ln{display:grid;grid-template-columns:minmax(0,1fr) 7.5em;gap:8px;align-items:center;font-size:13px;font-variant-numeric:tabular-nums;color:var(--grey)}
+.pair i{display:block;height:10px;background:var(--ink);min-width:1px}.pair i.b{background:var(--grey);opacity:.6}.pair i.r{background:var(--red)}
+.leg2{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--grey);margin:0 0 6px;flex-wrap:wrap}
+.leg2 i{width:12px;height:12px;display:inline-block;background:var(--ink);margin-left:8px}.leg2 i:first-child{margin-left:0}.leg2 i.b{background:var(--grey);opacity:.6}.leg2 i.r{background:var(--red)}
 ul.lista{list-style:none;margin:0;padding:0}
 ul.lista li{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:12px;padding:12px 0;border-bottom:1px solid var(--line);align-items:baseline}
 ul.lista .d{color:var(--grey);font-size:14px;font-variant-numeric:tabular-nums}
@@ -144,9 +159,10 @@ ul.lista .v{font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap
 </div>
 
 <nav role="tablist">
-  <button role="tab" id="t-geral" aria-selected="true">Visão geral</button>
+  <button role="tab" id="t-geral" aria-selected="true">Geral</button>
   <button role="tab" id="t-lanc" aria-selected="false">Lançamentos</button>
   <button role="tab" id="t-inv" aria-selected="false">Investimentos</button>
+  <button role="tab" id="t-comp" aria-selected="false">Comparar</button>
 </nav>
 
 <section id="p-geral">
@@ -180,6 +196,21 @@ ul.lista .v{font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap
   <div id="invCats"></div>
   <h2>Aportes e rendimentos por mês</h2>
   <div id="invHist"></div>
+</section>
+
+<section id="p-comp" hidden>
+  <div class="sel2">
+    <label>Mês<select id="cmpA"></select></label>
+    <span>×</span>
+    <label>Comparar com<select id="cmpB"></select></label>
+  </div>
+  <div id="cmpRes"></div>
+  <h2>Gastos por categoria</h2>
+  <p class="leg2"><i class="a"></i><span id="legA"></span><i class="b"></i><span id="legB"></span></p>
+  <div id="cmpCats"></div>
+  <h2>Gasto × investido, mês a mês</h2>
+  <p class="leg2"><i class="r"></i>Gastou<i class="a"></i>Investiu</p>
+  <div id="cmpHist"></div>
 </section>
 
 <p class="nota">Os dados ficam na sua <a href="https://docs.google.com/spreadsheets/d/1qDjhknO76QQjHXbUmWgkJjH9oPJc-nvG71cu0bzdNK8/edit">Planilha de Gastos</a>. Para criar ou renomear categorias, edite a aba "Listas" (colunas Categoria, Tipo e Grupo).</p>
@@ -272,6 +303,7 @@ function render(){
   const ih=[];
   for(let i=5;i>=0;i--){const d=new Date(ano,mes-i,1);const l=doMes(d.getFullYear(),d.getMonth());ih.push({k:`${MESES[d.getMonth()]} aporte`,v:soma(l,'Investimento')},{k:`${MESES[d.getMonth()]} rendeu`,v:soma(l,'Rendimento'),c:'g'})}
   bars($('invHist'),ih.filter((h,i)=>ih[i-(i%2)].v||ih[i-(i%2)+1].v));
+  if(typeof renderComp==='function')renderComp();
 }
 
 /* ---------- planilha (via ponte Apps Script) ---------- */
@@ -376,6 +408,47 @@ async function gravar(){
 function st(t,erro){$('status').textContent=t;$('status').classList.toggle('neg',!!erro)}
 function msg(t,erro){$('msg').textContent=t;$('msg').style.color=erro?'#ff8a9b':''}
 
+/* ---------- comparar meses ---------- */
+const chave=(a,m)=>`${a}-${String(m+1).padStart(2,'0')}`;
+const nomeMes=k=>`${MESES[+k.slice(5,7)-1]} ${k.slice(0,4)}`;
+let cmpA=null,cmpB=null;
+function opcoesMeses(){
+  const set=new Set(rows.map(r=>r.data.slice(0,7)));
+  for(let i=0;i<12;i++){const d=new Date(now.getFullYear(),now.getMonth()-i,1);set.add(chave(d.getFullYear(),d.getMonth()))}
+  return [...set].sort().reverse();
+}
+function totais(k){const l=rows.filter(r=>r.data.startsWith(k));const t={rec:soma(l,'Receita'),des:soma(l,'Despesa'),inv:soma(l,'Investimento'),ren:soma(l,'Rendimento')};
+  t.fix=l.filter(r=>r.tipo==='Despesa'&&grupoDe(r)==='Fixa').reduce((a,r)=>a+r.valor,0);t.var=t.des-t.fix;t.sal=t.rec+t.ren-t.des-t.inv;t.pctInv=t.rec?t.inv/t.rec*100:0;t.l=l;return t}
+function renderComp(){
+  const ops=opcoesMeses();
+  if(!cmpA||!ops.includes(cmpA))cmpA=chave(ano,mes);
+  if(!cmpB||!ops.includes(cmpB)){const d=new Date(+cmpA.slice(0,4),+cmpA.slice(5,7)-2,1);cmpB=chave(d.getFullYear(),d.getMonth())}
+  for(const [id,v] of [['cmpA',cmpA],['cmpB',cmpB]]){
+    const o=new Set([...ops,v]);$(id).innerHTML=[...o].sort().reverse().map(k=>`<option value="${k}"${k===v?' selected':''}>${nomeMes(k)}</option>`).join('');
+  }
+  const A=totais(cmpA),B=totais(cmpB);
+  const linhas=[['Entrou','rec',true],['Gastou','des',false],['· Despesas fixas','fix',false],['· Despesas variáveis','var',false],['Investiu','inv',true],['Rendimentos','ren',true],['Saldo','sal',true]];
+  $('cmpRes').innerHTML=linhas.map(([n,k,bom])=>{
+    const a=A[k],b=B[k],d=a-b,pc=b?Math.abs(d/b*100):null;
+    const cls=d===0?'':d>0?(bom?'up-good':'up-bad'):(bom?'down-bad':'down-good');
+    const txt=d===0?'igual':`${d>0?'▲':'▼'} ${brl(Math.abs(d))}${pc!=null?` (${pc.toLocaleString('pt-BR',{maximumFractionDigits:0})}%)`:''}`;
+    return `<div class="cmp"><b>${n}</b><span class="dif ${cls}">${txt}</span><div class="vals"><span><small>${nomeMes(cmpA)}</small> ${brl(a)}</span><span><small>${nomeMes(cmpB)}</small> ${brl(b)}</span></div></div>`}).join('')+
+    `<div class="cmp"><b>Investiu do que entrou</b><span class="dif">${A.pctInv.toLocaleString('pt-BR',{maximumFractionDigits:1})}% × ${B.pctInv.toLocaleString('pt-BR',{maximumFractionDigits:1})}%</span></div>`;
+  $('legA').textContent=nomeMes(cmpA);$('legB').textContent=nomeMes(cmpB);
+  const ca={},cb={};A.l.filter(r=>r.tipo==='Despesa').forEach(r=>ca[r.cat]=(ca[r.cat]||0)+r.valor);B.l.filter(r=>r.tipo==='Despesa').forEach(r=>cb[r.cat]=(cb[r.cat]||0)+r.valor);
+  const cs=[...new Set([...Object.keys(ca),...Object.keys(cb)])].sort((x,y)=>(ca[y]||0)+(cb[y]||0)-(ca[x]||0)-(cb[x]||0));
+  const mx=Math.max(0,...cs.map(c=>Math.max(ca[c]||0,cb[c]||0)));
+  $('cmpCats').innerHTML=cs.length?cs.map(c=>{const a=ca[c]||0,b=cb[c]||0,d=a-b;
+    return `<div class="pair"><span>${esc(c)}<b class="${d>0?'up-bad':d<0?'down-good':''}">${d===0?'':(d>0?'▲ ':'▼ ')+brl(Math.abs(d))}</b></span>
+    <div class="ln"><i style="width:${mx?a/mx*100:0}%"></i>${brl(a)}</div><div class="ln"><i class="b" style="width:${mx?b/mx*100:0}%"></i>${brl(b)}</div></div>`}).join(''):'<p class="vazio">Sem gastos nesses meses.</p>';
+  const hist=[];for(let i=11;i>=0;i--){const d=new Date(+cmpA.slice(0,4),+cmpA.slice(5,7)-1-i,1);const k=chave(d.getFullYear(),d.getMonth());const t=totais(k);if(t.des||t.inv)hist.push([k,t])}
+  const mh=Math.max(0,...hist.map(([,t])=>Math.max(t.des,t.inv)));
+  $('cmpHist').innerHTML=hist.length?hist.map(([k,t])=>`<div class="pair"><span>${nomeMes(k)}<small style="color:var(--grey)">${t.rec?`investiu ${t.pctInv.toLocaleString('pt-BR',{maximumFractionDigits:0})}% do que entrou`:''}</small></span>
+    <div class="ln"><i class="r" style="width:${mh?t.des/mh*100:0}%"></i>${brl(t.des)}</div><div class="ln"><i style="width:${mh?t.inv/mh*100:0}%"></i>${brl(t.inv)}</div></div>`).join(''):'<p class="vazio">Sem dados nos últimos 12 meses.</p>';
+}
+$('cmpA').addEventListener('change',e=>{cmpA=e.target.value;renderComp()});
+$('cmpB').addEventListener('change',e=>{cmpB=e.target.value;renderComp()});
+
 /* ---------- apagar ---------- */
 $('lista').addEventListener('click',async e=>{
   const b=e.target.closest('.del');if(!b)return;
@@ -403,10 +476,10 @@ $('entender').addEventListener('click',entender);
 $('gravar').addEventListener('click',gravar);
 $('cancelar').addEventListener('click',()=>{pend=[];mostraPend();msg('')});
 $('fala').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();entender()}});
-$('ant').addEventListener('click',()=>{if(--mes<0){mes=11;ano--}render()});
-$('prox').addEventListener('click',()=>{if(++mes>11){mes=0;ano++}render()});
+$('ant').addEventListener('click',()=>{if(--mes<0){mes=11;ano--}cmpA=cmpB=null;render()});
+$('prox').addEventListener('click',()=>{if(++mes>11){mes=0;ano++}cmpA=cmpB=null;render()});
 $('sync').addEventListener('click',carregar);
-const tabs=['geral','lanc','inv'];
+const tabs=['geral','lanc','inv','comp'];
 function aba(t){tabs.forEach(x=>{$('t-'+x).setAttribute('aria-selected',x===t);$('p-'+x).hidden=x!==t});try{localStorage.setItem('assessor-aba',t)}catch{}}
 tabs.forEach(t=>$('t-'+t).addEventListener('click',()=>aba(t)));
 try{const a=localStorage.getItem('assessor-aba');if(tabs.includes(a))aba(a)}catch{}
