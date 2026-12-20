@@ -82,10 +82,11 @@ h2{font-size:20px;font-stretch:112%;font-weight:800;margin:26px 0 8px}
 .split div{background:var(--ink)}.split div+div{background:var(--red)}
 .leg{display:flex;justify-content:space-between;font-size:14px;color:var(--grey);flex-wrap:wrap;gap:8px}
 ul.lista{list-style:none;margin:0;padding:0}
-ul.lista li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;padding:12px 0;border-bottom:1px solid var(--line);align-items:baseline}
+ul.lista li{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:12px;padding:12px 0;border-bottom:1px solid var(--line);align-items:baseline}
 ul.lista .d{color:var(--grey);font-size:14px;font-variant-numeric:tabular-nums}
 ul.lista .t{overflow-wrap:anywhere}
 ul.lista .t small{display:block;color:var(--grey);font-size:13px}
+ul.lista .del{color:var(--grey);font-size:14px;padding:0 6px;min-height:36px}ul.lista .del.ok{background:var(--red);color:#fff;font-weight:700}ul.lista .del:disabled{opacity:.5}
 ul.lista .v{font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
 .vazio{color:var(--grey);padding:16px 0}
 .nota{font-size:13px;color:var(--grey);margin-top:22px}
@@ -257,7 +258,7 @@ function render(){
   $('lista').innerHTML=ord.length?ord.map(r=>{
     const sinal=r.tipo==='Despesa'?'−':r.tipo==='Investimento'?'→':'+';
     const cor=r.tipo==='Despesa'?'class="v neg"':'class="v"';
-    return `<li><span class="d">${r.data.slice(8,10)}/${r.data.slice(5,7)}</span><span class="t">${esc(r.desc)}<small>${esc(r.cat)} · ${esc(r.tipo)}${r.tipo==='Despesa'?' '+esc(grupoDe(r).toLowerCase()):''}</small></span><span ${cor}>${sinal} ${brl(r.valor)}</span></li>`}).join(''):'<li class="vazio">Nenhum lançamento neste mês.</li>';
+    return `<li><span class="d">${r.data.slice(8,10)}/${r.data.slice(5,7)}</span><span class="t">${esc(r.desc)}<small>${esc(r.cat)} · ${esc(r.tipo)}${r.tipo==='Despesa'?' '+esc(grupoDe(r).toLowerCase()):''}</small></span><span ${cor}>${sinal} ${brl(r.valor)}</span><button class="del" data-i="${rows.indexOf(r)}" aria-label="Apagar lançamento">Apagar</button></li>`}).join(''):'<li class="vazio">Nenhum lançamento neste mês.</li>';
 
   // investimentos (acumulado até o fim do mês escolhido)
   const fim=`${ano}-${String(mes+1).padStart(2,'0')}-31`;
@@ -374,6 +375,28 @@ async function gravar(){
 }
 function st(t,erro){$('status').textContent=t;$('status').classList.toggle('neg',!!erro)}
 function msg(t,erro){$('msg').textContent=t;$('msg').style.color=erro?'#ff8a9b':''}
+
+/* ---------- apagar ---------- */
+$('lista').addEventListener('click',async e=>{
+  const b=e.target.closest('.del');if(!b)return;
+  const r=rows[+b.dataset.i];if(!r)return;
+  if(!b.classList.contains('ok')){
+    document.querySelectorAll('#lista .del.ok').forEach(x=>{x.classList.remove('ok');x.textContent='Apagar'});
+    b.classList.add('ok');b.textContent='Confirmar';return;
+  }
+  b.disabled=true;b.textContent='Apagando…';
+  try{
+    const j=await api('apagar',{item:{data:r.data,desc:r.desc,cat:r.cat,tipo:r.tipo,valor:r.valor}});
+    if(!j.apagados)throw new Error('não achei esse lançamento na planilha; toque em ↻ e tente de novo');
+    rows.splice(rows.indexOf(r),1);render();
+    st(`Apagado: ${r.desc} (${brl(r.valor)}).`);
+    carregar();
+  }catch(err){
+    const m=String(err?.message||err);
+    st(m.includes('ação desconhecida')?'Para apagar, atualize a ponte na planilha (nova versão do Code.gs).':'Não apagou: '+m,true);
+    b.disabled=false;b.classList.remove('ok');b.textContent='Apagar';
+  }
+});
 
 /* ---------- eventos ---------- */
 $('entender').addEventListener('click',entender);
