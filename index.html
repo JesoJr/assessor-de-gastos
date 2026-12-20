@@ -143,7 +143,7 @@ ul.lista .v{font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap
 
 <div class="voz">
   <label for="fala">O que você pagou, recebeu ou investiu?</label>
-  <p id="dica">Toque no campo e use o microfone do teclado. Ex.: "paguei a conta de luz, 182 reais" ou "recebi o salário, 6.500".</p>
+  <p id="dica">Toque no campo e use o microfone do teclado. Ex.: "paguei a conta de luz, 182 reais", "ontem gastei 45 no mercado" ou "cinema 30 reais na categoria lazer".</p>
   <div class="campo">
     <textarea id="fala" placeholder="Fale ou escreva aqui…"></textarea>
   </div>
@@ -338,30 +338,67 @@ async function carregar(){
 }
 
 /* ---------- entender texto ---------- */
+const semAc=x=>String(x).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+const W=src=>new RegExp('(?<![\\p{L}\\d])(?:'+src+')(?![\\p{L}\\d])','iu');
 const KW=[
- [/\b(luz|energia|enel|cemig|light|copel|celpe|coelba)\b/i,'Luz'],[/\b(água|agua|sabesp|saneamento|esgoto)\b/i,'Água'],
- [/\b(internet|telefone|celular|vivo|claro|tim|oi)\b/i,'Internet e telefone'],[/\b(aluguel|condom[ií]nio|iptu)\b/i,'Aluguel/condomínio'],
- [/\b(mercado|supermercado|restaurante|lanche|ifood|padaria|almo[çc]o|jantar|comida)\b/i,'Alimentação'],
- [/\b(uber|gasolina|combust[ií]vel|[ôo]nibus|metr[ôo]|estacionamento|ped[áa]gio|carro)\b/i,'Transporte'],
- [/\b(farm[áa]cia|rem[ée]dio|m[ée]dico|consulta|plano de sa[úu]de|exame|dentista)\b/i,'Saúde'],
- [/\b(escola|faculdade|curso|mensalidade|livro)\b/i,'Educação'],[/\b(cinema|show|viagem|bar|lazer|passeio)\b/i,'Lazer'],
- [/\b(assinatura|netflix|spotify|streaming|google one|claude|icloud)\b/i,'Contas e serviços'],
- [/\b(cart[ãa]o|empr[ée]stimo|parcela|d[íi]vida|financiamento)\b/i,'Dívidas'],
- [/\b(sal[áa]rio)\b/i,'Salário'],[/\b(freela|extra|bico|venda)\b/i,'Renda extra'],
- [/\b(cdb|tesouro|lci|lca|renda fixa|poupan[çc]a)\b/i,'Renda fixa'],[/\b(a[çc][õo]es|fii|fiis|bolsa)\b/i,'Ações e FIIs'],
- [/\b(bitcoin|cripto|btc|ethereum)\b/i,'Cripto'],[/\b(previd[êe]ncia|pgbl|vgbl)\b/i,'Previdência'],
- [/\b(dividendo|dividendos|juros|rendeu|rendimento)\b/i,'Dividendos e juros']];
+ ['luz|energia|enel|cemig|light|copel|celpe|coelba|equatorial','Luz'],['água|agua|sabesp|saneamento|esgoto','Água'],
+ ['internet|telefone|celular|vivo|claro|tim|oi','Internet e telefone'],['aluguel|condom[ií]nio|iptu','Aluguel/condomínio'],
+ ['mercado|supermercado|restaurante|lanche|ifood|padaria|almo[çc]o|jantar|comida|a[çc]ougue|feira','Alimentação'],
+ ['uber|99|gasolina|combust[ií]vel|[ôo]nibus|metr[ôo]|estacionamento|ped[áa]gio|carro|ipva','Transporte'],
+ ['farm[áa]cia|rem[ée]dio|m[ée]dico|consulta|plano de sa[úu]de|exame|dentista|academia','Saúde'],
+ ['escola|faculdade|curso|mensalidade|livro','Educação'],['cinema|show|viagem|bar|lazer|passeio|futebol|jogo|ingresso','Lazer'],
+ ['assinatura|netflix|spotify|streaming|google one|claude|icloud','Contas e serviços'],
+ ['cart[ãa]o|empr[ée]stimo|parcela|d[íi]vida|financiamento','Dívidas'],
+ ['sal[áa]rio','Salário'],['freela|extra|bico','Renda extra'],
+ ['cdb|tesouro|lci|lca|renda fixa|poupan[çc]a','Renda fixa'],['a[çc][õo]es|fii|fiis|bolsa','Ações e FIIs'],
+ ['bitcoin|cripto|btc|ethereum','Cripto'],['previd[êe]ncia|pgbl|vgbl','Previdência'],
+ ['dividendos?|juros|rendeu|rendimento','Dividendos e juros']].map(([r,c])=>[W(r),c]);
+const MES_N=['janeiro','fevereiro','marco','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
+const VERBOS='paguei|pagamos|gastei|comprei|recebi|ganhei|investi|apliquei|aportei|lan[çc]ar?|lance|lan[çc]e|insira|inserir|insere|coloca|colocar|coloque|bota|botar|registra|registrar|registre|adiciona|adicionar|adicione|anota|anotar|anote|foi|deu|custou|valor|rendeu|rendimento de';
+const VAZIAS=/^(?:a|o|as|os|de|do|da|dos|das|com|no|na|nos|nas|em|um|uma|pra|para|pro|e|que|eu|hoje|reais|real|conto|contos|r\$)$/i;
+function achaCat(nome){
+  const n=semAc(nome).replace(/\s+/g,' ');if(!n)return null;
+  return cats.find(c=>semAc(c.nome)===n)||cats.find(c=>semAc(c.nome).startsWith(n)||n.startsWith(semAc(c.nome)))||cats.find(c=>semAc(c.nome).split(/[ /]/).includes(n.split(' ')[0]));
+}
 function local(txt){
-  const partes=txt.split(/\s+e\s+(?=[a-zà-ú ]*\d)|;|\n/i).filter(p=>/\d/.test(p));
+  const partes=txt.split(/\s+e\s+(?!\d{1,2}\s+centavos)(?=[^\d]*\d)|;|\n/i).filter(p=>/\d/.test(p));
   return (partes.length?partes:[txt]).map(p=>{
-    const m=p.match(/(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)\s*(mil)?/i);
-    let v=m?num(m[1].includes(',')?m[1]:/\.\d{3}$/.test(m[1])?m[1].replace(/\./g,''):m[1].replace('.',',')):0;if(m?.[2])v*=1000;
-    let tipo=/\b(recebi|ganhei|entrou|caiu|sal[áa]rio)\b/i.test(p)?'Receita':/\b(investi|apliquei|aportei|comprei a[çc][õo]es)\b/i.test(p)?'Investimento':/\b(rendeu|dividendo|rendimento)\b/i.test(p)?'Rendimento':'Despesa';
-    let cat=(KW.find(([re])=>re.test(p))||[])[1];
-    if(!cat||catInfo(cat)?.tipo!==tipo)cat=cats.find(c=>c.tipo===tipo&&new RegExp('\\b'+c.nome.split(/[ /]/)[0]+'\\b','i').test(p))?.nome||cat;
-    if(!cat||catInfo(cat)?.tipo!==tipo)cat=({Despesa:'Outros',Receita:'Outras receitas',Investimento:'Renda fixa',Rendimento:'Dividendos e juros'})[tipo];
-    const desc=p.replace(/(\d[\d.,]*)\s*(mil)?\s*(reais|real|r\$)?/ig,'').replace(/\b(paguei|gastei|recebi|investi|apliquei|lan[çc]a(r)?|com|de|a|o)\b\s*/ig,' ').replace(/\s+/g,' ').replace(/^[\s,.-]+|[\s,.-]+$/g,'');
-    return {data:hoje(),desc:desc?desc[0].toUpperCase()+desc.slice(1):cat,cat,tipo:catInfo(cat)?.tipo||tipo,valor:v};
+    let resto=' '+p+' ',cat=null,data=hoje();
+    // categoria dita: "na categoria lazer", "categoria: transporte"
+    const mc=resto.match(/(?:(?:n[ao]|para|pra|em)\s+)?(?:a\s+)?categoria\s*:?\s*(?:d[eoa]\s+)?([\p{L}\/ ]+?)(?=\s*(?:[,.;!]|$|\d|r\$|reais|e\s))/iu);
+    if(mc){const c=achaCat(mc[1]);if(c){cat=c.nome;resto=resto.replace(mc[0],' ')}}
+    // data dita: ontem, anteontem, dia 5 (de dezembro)
+    const d0=new Date();
+    const fmt=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+    let md;
+    if((md=resto.match(W('anteontem')))){data=fmt(new Date(d0.getFullYear(),d0.getMonth(),d0.getDate()-2));resto=resto.replace(md[0],' ')}
+    else if((md=resto.match(W('ontem')))){data=fmt(new Date(d0.getFullYear(),d0.getMonth(),d0.getDate()-1));resto=resto.replace(md[0],' ')}
+    else if((md=resto.match(/(?:n?o\s+)?dia\s+(\d{1,2})(?:\s+de\s+([\p{L}]+))?/iu))){
+      let m=d0.getMonth(),y=d0.getFullYear();const dd=+md[1];
+      const mi=md[2]?MES_N.indexOf(semAc(md[2])):-1;
+      if(mi>=0){m=mi;if(m>d0.getMonth())y--}else if(dd>d0.getDate()){m--;if(m<0){m=11;y--}}
+      if(dd>=1&&dd<=31){data=fmt(new Date(y,m,dd));resto=resto.replace(md[0],' ')}
+    }
+    // valor
+    const mv=resto.match(/(?:r\$\s*)?(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)\s*(mil)?\s*(?:reais|real|conto|contos)?(?:\s+e\s+(\d{1,2})\s+centavos)?/iu);
+    let v=0;
+    if(mv){const n=mv[1];v=num(n.includes(',')?n:/\.\d{3}$/.test(n)?n.replace(/\./g,''):n.replace('.',','));if(mv[2])v*=1000;if(mv[3])v+=+mv[3]/100;resto=resto.replace(mv[0],' ')}
+    resto=resto.replace(/r\$/gi,' ');
+    // tipo
+    let tipo=catInfo(cat)?.tipo;
+    if(!tipo)tipo=W('recebi|ganhei|entrou|caiu|sal[áa]rio').test(p)?'Receita':W('investi|apliquei|aportei').test(p)?'Investimento':W('rendeu|dividendos?|rendimento|juros').test(p)?'Rendimento':'Despesa';
+    if(!cat){
+      cat=(KW.find(([re,c])=>re.test(resto)&&catInfo(c)?.tipo===tipo)||[])[1];
+      if(!cat)cat=cats.find(c=>c.tipo===tipo&&W(c.nome.split(/[ /]/)[0]).test(resto))?.nome;
+      if(!cat)cat=({Despesa:'Outros',Receita:'Outras receitas',Investimento:'Renda fixa',Rendimento:'Dividendos e juros'})[tipo];
+    }
+    // descrição limpa
+    let desc=resto.replace(W(VERBOS),' ').replace(W('(?:n[ao]|para a|pra) planilha'),' ').replace(/[,.;:!?]+/g,' ').replace(/\s+/g,' ').trim();
+    let ws=desc.split(' ').filter(Boolean);
+    while(ws.length&&VAZIAS.test(ws[0]))ws.shift();
+    while(ws.length&&VAZIAS.test(ws[ws.length-1]))ws.pop();
+    desc=ws.join(' ');
+    return {data,desc:desc?desc[0].toUpperCase()+desc.slice(1):cat,cat,tipo:catInfo(cat)?.tipo||tipo,valor:v};
   });
 }
 function entender(){
