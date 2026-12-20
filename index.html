@@ -296,7 +296,7 @@ ul.lista .v{font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap
 </section>
 
 <p class="nota">Os dados ficam na sua <a href="https://docs.google.com/spreadsheets/d/1qDjhknO76QQjHXbUmWgkJjH9oPJc-nvG71cu0bzdNK8/edit">Planilha de Gastos</a>. Para criar ou renomear categorias, edite a aba "Listas" (colunas Categoria, Tipo e Grupo).</p>
-<p class="nota"><button id="reconf" style="text-decoration:underline;min-height:44px;padding:0">Trocar endereço da ponte ou chave</button> · <button id="refid" style="text-decoration:underline;min-height:44px;padding:0">Cadastrar o Face ID de novo</button></p>
+<p class="nota"><button id="reconf" style="text-decoration:underline;min-height:44px;padding:0">Trocar endereço da ponte ou chave</button> · <button id="refid" style="text-decoration:underline;min-height:44px;padding:0">Cadastrar o Face ID de novo</button> · <button id="forcar" style="text-decoration:underline;min-height:44px;padding:0">Atualizar o app</button> <span id="versao"></span></p>
 </div>
 
 <script>
@@ -814,7 +814,13 @@ $('cSalvar').addEventListener('click',async()=>{
   $('cSalvar').disabled=false;
 });
 
-if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+const VERSAO='2026-12-20 painel';$('versao').textContent='· versão '+VERSAO;
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
+$('forcar').addEventListener('click',async()=>{
+  $('forcar').textContent='Atualizando…';
+  try{const rs=await navigator.serviceWorker?.getRegistrations();await Promise.all((rs||[]).map(r=>r.unregister()));const ks=await caches?.keys();await Promise.all((ks||[]).map(k=>caches.delete(k)))}catch{}
+  location.replace(location.pathname+'?v='+Date.now());
+});
 if(!cfg){mostraConfig()}
 else if(credId){travar();destravar()}
 else if(temFaceId()){document.body.classList.add('travado');$('trava').hidden=false;$('tmsg').textContent='Toque no botão para cadastrar seu Face ID.'}
