@@ -8,6 +8,12 @@
  * 4. Implantar > Nova implantação > Tipo: App da Web.
  *    Executar como: Eu. Quem pode acessar: Qualquer pessoa.
  * 5. Autorize com sua conta Google e copie a URL que termina em /exec.
+ *
+ * Ler PDF e foto (opcional): o app manda o arquivo para o Claude (API da
+ * Anthropic, cobrada por uso). Para ligar, no Apps Script vá em
+ * Configurações do projeto (engrenagem) > Propriedades do script >
+ * Adicionar propriedade: nome ANTHROPIC_API_KEY, valor = sua chave da API.
+ * Extratos OFX e CSV são lidos no próprio app e não usam a API.
  */
 const TOKEN = 'COLE_SUA_CHAVE_AQUI';
 const PLANILHA = '1qDjhknO76QQjHXbUmWgkJjH9oPJc-nvG71cu0bzdNK8';
@@ -25,6 +31,7 @@ function doPost(e) {
     if (req.acao === 'lancar') return json_({ ok: true, gravados: lancar_(req.itens || []) });
     if (req.acao === 'apagar') return json_({ ok: true, ...apagar_(req.item || {}) });
     if (req.acao === 'editar') return json_({ ok: true, ...editar_(req.item || {}, req.novo || {}) });
+    if (req.acao === 'extrair') return json_({ ok: true, itens: extrair_(req.arquivo || {}, req.hoje) });
     return json_({ ok: false, erro: 'ação desconhecida' });
   } catch (err) {
     return json_({ ok: false, erro: String(err && err.message || err) });
@@ -114,6 +121,87 @@ function editar_(item, novo) {
   } finally {
     lock.releaseLock();
   }
+}
+
+// Lê um PDF ou foto (fatura, extrato, nota fiscal) com o Claude e devolve os lançamentos.
+function extrair_(arq, hoje) {
+  const key = PropertiesService.getScriptProperties().getProperty('ANTHROPIC_API_KEY');
+  if (!key) throw new Error('para ler PDF e foto, cadastre ANTHROPIC_API_KEY nas Propriedades do script (veja o topo do Code.gs)');
+  const tipoArq = String(arq.tipo || '');
+  if (!arq.base64 || !/^(application\/pdf|image\/(jpeg|png|gif|webp))$/.test(tipoArq)) throw new Error('arquivo inválido');
+  const listas = SpreadsheetApp.openById(PLANILHA).getSheetByName('Listas');
+  const cats = listas ? listas.getDataRange().getValues().slice(1).filter(r => r[0]).map(r => [String(r[0]), String(r[1] || 'Despesa')]) : [];
+  const nomes = cats.length ? cats.map(c => c[0]) : ['Outros', 'Outras receitas'];
+  const bloco = tipoArq === 'application/pdf'
+    ? { type: 'document', source: { type: 'base64', media_type: tipoArq, data: arq.base64 } }
+    : { type: 'image', source: { type: 'base64', media_type: tipoArq, data: arq.base64 } };
+  const pedido =
+    'Este arquivo é um extrato bancário, fatura de cartão, comprovante ou nota fiscal de uma pessoa no Brasil. ' +
+    'Liste cada movimentação de dinheiro dela como um lançamento.\n' +
+    '- tipo: "Despesa" (saiu dinheiro, compra, conta paga), "Receita" (entrou dinheiro: salário, Pix recebido, reembolso), ' +
+    '"Investimento" (aplicação, aporte, compra de ativo) ou "Rendimento" (juros, dividendos, rendimento recebido).\n' +
+    '- Numa nota fiscal ou recibo, lance o TOTAL pago como uma única despesa, não item por item.\n' +
+    '- Numa fatura de cartão, lance cada compra; ignore o pagamento da fatura anterior, saldos, limites e totais.\n' +
+    '- Num extrato, ignore saldos e linhas que não são movimentação.\n' +
+    '- Compras parceladas: lance só a parcela desta fatura, com a descrição indicando a parcela (ex.: "Loja X 3/10").\n' +
+    '- valor: número positivo em reais, com ponto decimal. data: AAAA-MM-DD (hoje é ' + (hoje || Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd')) + '; se o ano não aparecer, use o mais provável).\n' +
+    '- descricao: curta e clara em português, com o nome do estabelecimento.\n' +
+    '- categoria: escolha a que melhor serve desta lista (tipo entre parênteses): ' + cats.map(c => c[0] + ' (' + c[1] + ')').join(', ') + '.\n' +
+    'Se o arquivo não tiver nenhuma movimentação, devolva a lista vazia.';
+  const corpo = {
+    model: 'claude-opus-5-5',
+    max_tokens: 16000,
+    fallbacks: 'default',
+    output_config: {
+      effort: 'low',
+      format: {
+        type: 'json_schema',
+        schema: {
+          type: 'object',
+          properties: {
+            itens: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: {
+                  data: { type: 'string' },
+                  descricao: { type: 'string' },
+                  categoria: { type: 'string', enum: nomes },
+                  tipo: { type: 'string', enum: ['Despesa', 'Receita', 'Investimento', 'Rendimento'] },
+                  valor: { type: 'number' }
+                },
+                required: ['data', 'descricao', 'categoria', 'tipo', 'valor'],
+                additionalProperties: false
+              }
+            }
+          },
+          required: ['itens'],
+          additionalProperties: false
+        }
+      }
+    },
+    messages: [{ role: 'user', content: [bloco, { type: 'text', text: pedido }] }]
+  };
+  const r = UrlFetchApp.fetch('https://api.anthropic.com/v1/messages', {
+    method: 'post',
+    contentType: 'application/json',
+    headers: {
+      'x-api-key': key,
+      'anthropic-version': '2026-10-21',
+      'anthropic-beta': 'server-side-fallback-2026-07-01'
+    },
+    payload: JSON.stringify(corpo),
+    muteHttpExceptions: true
+  });
+  let j;
+  try { j = JSON.parse(r.getContentText()); } catch (err) { throw new Error('a API do Claude não respondeu (HTTP ' + r.getResponseCode() + ')'); }
+  if (r.getResponseCode() !== 200) throw new Error('API do Claude: ' + ((j.error && j.error.message) || ('HTTP ' + r.getResponseCode())));
+  if (j.stop_reason === 'refusal') throw new Error('o Claude não quis ler esse arquivo');
+  if (j.stop_reason === 'max_tokens') throw new Error('o arquivo tem lançamentos demais para uma vez só; mande por partes');
+  const t = (j.content || []).find(c => c.type === 'text');
+  if (!t) throw new Error('a API do Claude não devolveu lançamentos');
+  const out = JSON.parse(t.text);
+  return (out.itens || []).filter(i => i && i.valor);
 }
 
 function json_(obj) {
