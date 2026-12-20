@@ -74,6 +74,14 @@ section[hidden]{display:none}
 .kpi small{color:var(--grey);font-size:14px;display:block}
 .kpi b{font-size:clamp(22px,6vw,30px);font-weight:800;font-stretch:112%;font-variant-numeric:tabular-nums}
 h2{font-size:20px;font-stretch:112%;font-weight:800;margin:26px 0 8px}
+.catd>summary{list-style:none;cursor:pointer;border-radius:6px}.catd>summary::-webkit-details-marker{display:none}
+.catd>summary{grid-template-columns:minmax(0,11em) minmax(0,1fr) auto}
+.catd>summary span:first-child::before{content:'▸ ';color:var(--grey)}
+.catd[open]>summary span:first-child::before{content:'▾ '}
+.catd>summary small{color:var(--grey)}
+.catd>summary:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.catd ul.lista{margin:0 0 10px 1em;border-left:2px solid var(--line);padding-left:10px}
+.catd ul.lista li{grid-template-columns:auto minmax(0,1fr) auto;padding:8px 0;font-size:15px}
 .bar{display:grid;grid-template-columns:minmax(0,9em) minmax(0,1fr) auto;gap:10px;align-items:center;padding:6px 0;font-size:15px}
 .bar i{display:block;height:14px;background:var(--ink);min-width:2px}
 .bar i.r{background:var(--red)}
@@ -231,6 +239,7 @@ const DEF_CATS=[['Moradia','Despesa','Fixa'],['Alimentação','Despesa','Variáv
 let cats=DEF_CATS.map(([nome,tipo,grupo])=>({nome,tipo,grupo}));
 let rows=[];      // {data:'YYYY-MM-DD', desc, cat, tipo, valor}
 let pend=[];      // itens aguardando confirmação
+const abertas=new Set();  // categorias abertas na aba Geral
 const now=new Date();
 let ano=now.getFullYear(), mes=now.getMonth();
 
@@ -279,7 +288,11 @@ function render(){
   $('splitLeg').innerHTML=`<span>■ Fixas ${brl(fix)}</span><span style="color:var(--red)">■ Variáveis ${brl(vari)}</span>`;
 
   const porCat={};desp.forEach(r=>porCat[r.cat]=(porCat[r.cat]||0)+r.valor);
-  bars($('cats'),Object.entries(porCat).sort((a,b)=>b[1]-a[1]).map(([k,v])=>({k,v,c:catInfo(k)?.grupo==='Fixa'?'':'r'})));
+  const ent=Object.entries(porCat).sort((a,b)=>b[1]-a[1]),mxc=Math.max(0,...ent.map(e=>e[1]));
+  $('cats').innerHTML=ent.length?ent.map(([k,v])=>{
+    const itens=desp.filter(r=>r.cat===k).sort((a,b)=>b.data.localeCompare(a.data));
+    return `<details class="catd" data-cat="${esc(k)}"${abertas.has(k)?' open':''}><summary class="bar"><span>${esc(k)} <small>(${itens.length})</small></span><i class="${catInfo(k)?.grupo==='Fixa'?'':'r'}" style="width:${mxc?Math.max(1,v/mxc*100):0}%"></i><span>${brl(v)}</span></summary>
+      <ul class="lista">${itens.map(r=>`<li><span class="d">${r.data.slice(8,10)}/${r.data.slice(5,7)}</span><span class="t">${esc(r.desc)}</span><span class="v">${brl(r.valor)}</span></li>`).join('')}</ul></details>`}).join(''):'<p class="vazio">Nada neste período.</p>';
 
   const hist=[];
   for(let i=5;i>=0;i--){const d=new Date(ano,mes-i,1);const l=doMes(d.getFullYear(),d.getMonth());hist.push({k:`${MESES[d.getMonth()]} entrou`,v:soma(l,'Receita'),c:'g'},{k:`${MESES[d.getMonth()]} gastou`,v:soma(l,'Despesa'),c:'r'})}
@@ -444,6 +457,8 @@ async function gravar(){
 }
 function st(t,erro){$('status').textContent=t;$('status').classList.toggle('neg',!!erro)}
 function msg(t,erro){$('msg').textContent=t;$('msg').style.color=erro?'#ff8a9b':''}
+
+$('cats').addEventListener('toggle',e=>{const d=e.target.closest('.catd');if(!d)return;const k=d.dataset.cat;d.open?abertas.add(k):abertas.delete(k)},true);
 
 /* ---------- comparar meses ---------- */
 const chave=(a,m)=>`${a}-${String(m+1).padStart(2,'0')}`;
