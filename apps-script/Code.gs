@@ -23,7 +23,7 @@ function doPost(e) {
   try {
     if (req.acao === 'ler') return json_({ ok: true, ...ler_() });
     if (req.acao === 'lancar') return json_({ ok: true, gravados: lancar_(req.itens || []) });
-    if (req.acao === 'apagar') return json_({ ok: true, apagados: apagar_(req.item || {}) });
+    if (req.acao === 'apagar') return json_({ ok: true, ...apagar_(req.item || {}) });
     return json_({ ok: false, erro: 'ação desconhecida' });
   } catch (err) {
     return json_({ ok: false, erro: String(err && err.message || err) });
@@ -34,10 +34,10 @@ function ler_() {
   const ss = SpreadsheetApp.openById(PLANILHA);
   const tz = ss.getSpreadsheetTimeZone();
   const lanc = ss.getSheetByName('Lançamentos').getDataRange().getValues().slice(1)
-    .filter(r => r[0] !== '' && r[4] !== '')
-    .map(r => [
+    .map((r, i) => [r, i]).filter(([r]) => r[0] !== '' && r[4] !== '')
+    .map(([r, i]) => [
       r[0] instanceof Date ? Utilities.formatDate(r[0], tz, 'yyyy-MM-dd') : String(r[0]),
-      String(r[1]), String(r[2]), String(r[3]), Number(r[4]) || 0
+      String(r[1]), String(r[2]), String(r[3]), Number(r[4]) || 0, i + 2
     ]);
   const listas = ss.getSheetByName('Listas').getDataRange().getValues().slice(1)
     .filter(r => r[0] !== '')
@@ -74,16 +74,17 @@ function apagar_(item) {
     const tz = ss.getSpreadsheetTimeZone();
     const sh = ss.getSheetByName('Lançamentos');
     const vals = sh.getDataRange().getValues();
+    const norm = x => String(x == null ? '' : x).normalize('NFC').replace(/\s+/g, ' ').trim().toLowerCase();
+    const dia = v => v instanceof Date ? Utilities.formatDate(v, tz, 'yyyy-MM-dd') : String(v).slice(0, 10);
+    const mesmoValor = r => Math.abs((Number(r[4]) || 0) - Number(item.valor)) < 0.005;
+    const igual = r => mesmoValor(r) && dia(r[0]) === String(item.data) && norm(r[1]) === norm(item.desc);
+    const l = Number(item.linha);
+    if (l >= 2 && l <= vals.length && mesmoValor(vals[l - 1]) && norm(vals[l - 1][1]) === norm(item.desc)) { sh.deleteRow(l); return { apagados: 1 }; }
     for (let i = vals.length - 1; i >= 1; i--) {
-      const r = vals[i];
-      const d = r[0] instanceof Date ? Utilities.formatDate(r[0], tz, 'yyyy-MM-dd') : String(r[0]);
-      if (d === item.data && String(r[1]) === String(item.desc) && String(r[2]) === String(item.cat) &&
-          String(r[3]) === String(item.tipo) && Math.abs((Number(r[4]) || 0) - Number(item.valor)) < 0.005) {
-        sh.deleteRow(i + 1);
-        return 1;
-      }
+      if (igual(vals[i])) { sh.deleteRow(i + 1); return { apagados: 1 }; }
     }
-    return 0;
+    const parecidos = vals.slice(1).filter(mesmoValor).map(r => dia(r[0]) + ' | ' + r[1]).slice(0, 3);
+    return { apagados: 0, detalhe: 'procurei ' + item.data + ' | ' + item.desc + ' | ' + item.valor + '; com esse valor achei: ' + (parecidos.join(' ; ') || 'nada') };
   } finally {
     lock.releaseLock();
   }

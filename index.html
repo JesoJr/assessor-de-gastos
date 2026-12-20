@@ -319,7 +319,7 @@ async function api(acao,extra){
   return j;
 }
 function aplica(j){
-  rows=(j.lancamentos||[]).filter(r=>data(r[0])).map(r=>({data:data(r[0]),desc:r[1]||'',cat:r[2]||'Outros',tipo:r[3]||'Despesa',valor:Math.abs(num(r[4]))}));
+  rows=(j.lancamentos||[]).filter(r=>data(r[0])).map(r=>({data:data(r[0]),desc:r[1]||'',cat:r[2]||'Outros',tipo:r[3]||'Despesa',valor:Math.abs(num(r[4])),linha:r[5]||0}));
   const c=(j.categorias||[]).filter(r=>r[0]).map(r=>({nome:r[0],tipo:r[1]||'Despesa',grupo:r[2]||(r[1]==='Despesa'?'Variável':r[1]||'Despesa')}));
   if(c.length)cats=c;
   render();
@@ -459,8 +459,8 @@ $('lista').addEventListener('click',async e=>{
   }
   b.disabled=true;b.textContent='Apagando…';
   try{
-    const j=await api('apagar',{item:{data:r.data,desc:r.desc,cat:r.cat,tipo:r.tipo,valor:r.valor}});
-    if(!j.apagados)throw new Error('não achei esse lançamento na planilha; toque em ↻ e tente de novo');
+    const j=await api('apagar',{item:{data:r.data,desc:r.desc,cat:r.cat,tipo:r.tipo,valor:r.valor,linha:r.linha||0}});
+    if(!j.apagados)throw new Error('não achei esse lançamento na planilha'+(j.detalhe?' ('+j.detalhe+')':'; toque em ↻ e tente de novo'));
     rows.splice(rows.indexOf(r),1);render();
     st(`Apagado: ${r.desc} (${brl(r.valor)}).`);
     carregar();
